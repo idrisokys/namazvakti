@@ -42,7 +42,7 @@ class ServerService : Service() {
             .createNotificationChannel(NotificationChannel("s", "Sunucu", NotificationManager.IMPORTANCE_LOW))
         startForeground(1, Notification.Builder(this, "s")
             .setContentTitle("http://${ip()}:8080")
-            .setSmallIcon(android.R.drawable.ic_menu_share).build())
+            .setSmallIcon(R.drawable.ic_tile).build())
         if (server != null) return START_NOT_STICKY // çift dokunuşta ikinci sunucu açılmaz
         try {
             server = FileServer(File(Environment.getExternalStorageDirectory(), "server").also { it.mkdirs() }).also { it.start() }
