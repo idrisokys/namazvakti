@@ -7,6 +7,7 @@ import android.net.wifi.WifiManager
 import android.os.Environment
 import android.os.IBinder
 import android.os.PowerManager
+import java.io.File
 import java.net.Inet4Address
 import java.net.NetworkInterface
 
@@ -36,7 +37,7 @@ class ServerService : Service() {
         startForeground(1, Notification.Builder(this, "s").setContentTitle(url)
             .setSmallIcon(android.R.drawable.ic_menu_share).build())
         try {
-            server = FileServer(Environment.getExternalStorageDirectory()).also { it.start() }
+            server = FileServer(File(Environment.getExternalStorageDirectory(), "server").also { it.mkdirs() }).also { it.start() }
         } catch (e: Exception) { stopSelf(); return START_NOT_STICKY }
         cpu = getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "fs:cpu").apply { acquire() }
         wifi = getSystemService(WifiManager::class.java).createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "fs:wifi").apply { acquire() }

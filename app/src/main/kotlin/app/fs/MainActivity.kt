@@ -3,6 +3,7 @@ package app.fs
 import android.Manifest
 import android.app.Activity
 import android.content.Intent
+import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
 import android.os.Environment
@@ -17,11 +18,13 @@ class MainActivity : Activity() {
         super.onCreate(b)
         if (!Environment.isExternalStorageManager())
             startActivity(Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:$packageName")))
-        val t = TextView(this).apply { textSize = 20f; gravity = Gravity.CENTER }
+        val t = TextView(this).apply { textSize = 16f; gravity = Gravity.CENTER; setTextColor(Color.WHITE); setPadding(32, 0, 32, 0); setTextIsSelectable(true) }
         val btn = Button(this)
         fun refresh() {
             btn.text = if (ServerService.running) "KAPAT" else "AÇ"
-            t.text = if (ServerService.running) ServerService.url else ""
+            t.text = if (ServerService.running) ServerService.url +
+                "\n\nMac'ten gönder:\nrclone copy ~/KLASOR \":webdav,url='${ServerService.url}',vendor=other:KLASOR\" --transfers 8 -P"
+            else ""
         }
         btn.setOnClickListener {
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 0)
@@ -31,6 +34,7 @@ class MainActivity : Activity() {
         setContentView(LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
+            setBackgroundColor(Color.BLACK)
             addView(t)
             addView(btn)
         })
