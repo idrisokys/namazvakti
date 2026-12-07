@@ -88,6 +88,8 @@ class FileServerTest {
         val r = raw("/", "OPTIONS")
         assertTrue(r.startsWith("HTTP/1.1 200"))
         assertTrue(r.contains("DAV: 1"))
+        assertTrue(r.contains("Allow: OPTIONS, GET, HEAD, PROPFIND"))
+        assertFalse(r.contains("PUT"))
     }
 
     @Test fun propfindDepth1() {
@@ -109,32 +111,72 @@ class FileServerTest {
         assertEquals("", r.substringAfter("\r\n\r\n"))
     }
 
-    @Test fun putCreatesFileAndFolders() {
-        assertTrue(raw("/new/a/b.txt", "PUT", body = "hello").startsWith("HTTP/1.1 201"))
-        assertEquals("hello", File(root, "new/a/b.txt").readText())
-        assertTrue(raw("/new/a/b.txt", "PUT", body = "bye").startsWith("HTTP/1.1 204"))
-        assertEquals("bye", File(root, "new/a/b.txt").readText())
+    @Test fun writeMethodsAreRejected() {
+        for (m in listOf("PUT", "MKCOL", "DELETE", "MOVE", "COPY", "POST", "PROPPATCH", "LOCK")) {
+            val r = raw("/new/a.txt", m, body = "hello")
+            assertTrue("$m -> $r", r.startsWith("HTTP/1.1 405"))
+            assertTrue(r.contains("Allow: OPTIONS, GET, HEAD, PROPFIND"))
+        }
+        assertFalse(File(root, "new").exists())
     }
 
-    @Test fun putOutsideRootForbidden() {
-        for (p in listOf("/../evil.txt", "/%2e%2e/evil.txt", "/../root2/evil.txt", "/sub/../../evil.txt"))
-            assertTrue(p, raw(p, "PUT", body = "x").startsWith("HTTP/1.1 403"))
+    @Test fun existingFilesAreNeverTouched() {
+        for (m in listOf("PUT", "DELETE", "MOVE"))
+            assertTrue(raw("/sub/a.txt", m, body = "evil").startsWith("HTTP/1.1 405"))
+        assertEquals("hi", File(root, "sub/a.txt").readText())
+        assertArrayEquals(data, File(root, "v ideo.mp4").readBytes())
+    }
+
+    @Test fun writeOutsideRootForbidden() {
+        for (m in listOf("PUT", "MKCOL", "DELETE"))
+            for (p in listOf("/../evil.txt", "/%2e%2e/evil.txt", "/../root2/evil.txt", "/sub/../../evil.txt"))
+                assertTrue("$m $p", raw(p, m, body = "x").startsWith("HTTP/1.1 403"))
         assertFalse(File(tmp.root, "evil.txt").exists() || File(tmp.root, "root2/evil.txt").exists())
     }
 
-    @Test fun mkcol() {
-        assertTrue(raw("/d", "MKCOL").startsWith("HTTP/1.1 201"))
-        assertTrue(File(root, "d").isDirectory)
-        assertTrue(raw("/d", "MKCOL").startsWith("HTTP/1.1 405"))
-        assertTrue(raw("/../d", "MKCOL").startsWith("HTTP/1.1 403"))
-    }
-
-    @Test fun unknownMethodIs405() = assertTrue(raw("/", "DELETE").startsWith("HTTP/1.1 405"))
-
-    @Test fun pageIsDarkWithFolderUpload() {
+    @Test fun pageIsDarkWithoutUploadForm() {
         val h = String(body(get("/")))
         assertTrue(h.contains("background:#000"))
-        assertTrue(h.contains("webkitdirectory"))
+        assertFalse(h.contains("<input"))
+        assertFalse(h.contains("webkitdirectory"))
+        assertFalse(h.contains("<script"))
+    }
+
+    @Test fun headOnDirectoryHasNoBody() {
+        val r = raw("/", "HEAD")
+        assertTrue(r.startsWith("HTTP/1.1 200"))
+        assertEquals("", r.substringAfter("\r\n\r\n"))
+    }
+
+    @Test fun malformedRequestLineIs400() =
+        Socket("127.0.0.1", srv.port).use { s ->
+            s.getOutputStream().write("GARBAGE\r\n\r\n".toByteArray())
+            assertTrue(s.getInputStream().readBytes().toString(Charsets.ISO_8859_1).startsWith("HTTP/1.1 400"))
+        }
+
+    @Test fun oversizedHeaderLineIsDropped() =
+        Socket("127.0.0.1", srv.port).use { s ->
+            s.getOutputStream().write(("GET / HTTP/1.1\r\nX: " + "a".repeat(20000) + "\r\n\r\n").toByteArray())
+            // Sunucu bağlantıyı keser; okuma sırasında "reset" olabilir, ikisi de kabul.
+            val r = runCatching { s.getInputStream().readBytes().toString(Charsets.ISO_8859_1) }.getOrDefault("")
+            assertFalse(r.startsWith("HTTP/1.1 200"))
+        }
+
+    @Test fun parallelDownloadsWork() {
+        val bad = java.util.concurrent.atomic.AtomicInteger()
+        val ts = List(12) { Thread { if (!body(get("/v%20ideo.mp4")).contentEquals(data)) bad.incrementAndGet() } }
+        ts.forEach { it.start() }
+        ts.forEach { it.join() }
+        assertEquals(0, bad.get())
+    }
+
+    @Test fun stopClosesActiveConnections() {
+        val s = Socket("127.0.0.1", srv.port)
+        s.soTimeout = 5000
+        Thread.sleep(200)
+        srv.stop()
+        assertEquals(-1, s.getInputStream().read())
+        s.close()
     }
 
     @Test fun traversalIsForbidden() {

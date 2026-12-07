@@ -3,6 +3,7 @@ package app.fs
 import android.Manifest
 import android.app.Activity
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
@@ -11,33 +12,39 @@ import android.provider.Settings
 import android.view.Gravity
 import android.widget.Button
 import android.widget.LinearLayout
-import android.widget.TextView
 
 class MainActivity : Activity() {
+    private lateinit var btn: Button
+    private val sync: () -> Unit = { btn.text = if (ServerService.running) "DURDUR" else "BAŞLAT" }
+
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
-        if (!Environment.isExternalStorageManager())
-            startActivity(Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:$packageName")))
-        val t = TextView(this).apply { textSize = 16f; gravity = Gravity.CENTER; setTextColor(Color.WHITE); setPadding(32, 0, 32, 0); setTextIsSelectable(true) }
-        val btn = Button(this)
-        fun refresh() {
-            btn.text = if (ServerService.running) "KAPAT" else "AÇ"
-            t.text = if (ServerService.running) ServerService.url +
-                "\n\nMac'ten gönder:\nrclone copy ~/KLASOR \":webdav,url='${ServerService.url}',vendor=other:KLASOR\" --transfers 8 -P"
-            else ""
-        }
+        btn = Button(this)
         btn.setOnClickListener {
-            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 0)
-            ServerService.toggle(this)
-            btn.postDelayed({ refresh() }, 400)
+            if (!Environment.isExternalStorageManager()) {
+                startActivity(Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:$packageName")))
+            } else {
+                if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
+                    requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 0)
+                ServerService.toggle(this)
+            }
         }
         setContentView(LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
             setBackgroundColor(Color.BLACK)
-            addView(t)
             addView(btn)
         })
-        refresh()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        ServerService.listeners.add(sync)
+        sync()
+    }
+
+    override fun onPause() {
+        ServerService.listeners.remove(sync)
+        super.onPause()
     }
 }
