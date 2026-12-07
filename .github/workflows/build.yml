@@ -1,39 +1,14 @@
-name: Android APK Derle
-
-on:
-  push:
-    branches: [ main, master ]
-  pull_request:
-  workflow_dispatch:
-
+name: build
+on: [push, workflow_dispatch]
 jobs:
-  build:
+  apk:
     runs-on: ubuntu-latest
     steps:
-      - name: Kodu indir
-        uses: actions/checkout@v4
-
-      - name: JDK 17 kur
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: 17
-
-      # ubuntu-latest üzerinde Android SDK hazır gelir; sadece lisansları kabul et
-      - name: Android SDK lisanslarını kabul et
-        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
-
-      - name: Gradle kur
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: 8.9
-
-      - name: Debug APK derle
-        run: gradle assembleDebug --stacktrace
-
-      - name: APK dosyasını yükle
-        uses: actions/upload-artifact@v4
-        with:
-          name: NamazVakti-debug-apk
-          path: app/build/outputs/apk/debug/*.apk
-          if-no-files-found: error
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: 8.9 }
+      - run: gradle testDebugUnitTest assembleRelease
+      - uses: actions/upload-artifact@v4
+        with: { name: apk, path: app/build/outputs/apk/release/*.apk }

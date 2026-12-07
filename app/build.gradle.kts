@@ -3,18 +3,18 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 android {
-    namespace = "com.idris.namazvakti"
+    namespace = "app.fs"
     compileSdk = 34
     defaultConfig {
-        applicationId = "com.idris.namazvakti"
-        minSdk = 24
-        targetSdk = 34
+        applicationId = "app.fs"
+        minSdk = 33
+        targetSdk = 33
         versionCode = 1
-        versionName = "1.0"
+        versionName = "1"
+        ndk { abiFilters += "arm64-v8a" }
     }
-    compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_17
-        targetCompatibility = JavaVersion.VERSION_17
-    }
+    buildTypes { release { signingConfig = signingConfigs.getByName("debug") } }
+    compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = "17" }
 }
+dependencies { testImplementation("junit:junit:4.13.2") }
